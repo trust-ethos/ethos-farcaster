@@ -64,6 +64,32 @@ function getLevelStyling(score) {
 
 
 
+// Escape a value before it is interpolated into an innerHTML template. The profile fields below
+// come from the Ethos API and are attacker-controlled (a user picks their own display name,
+// username and bio), so without escaping a value such as `"><img src=x onerror=...>` executes
+// script in this page's origin.
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Only http(s) image URLs are allowed. An avatarUrl of `javascript:...` or a `data:text/html`
+// URL would otherwise be placed straight into an attribute we render.
+function safeImageUrl(value) {
+  if (typeof value !== 'string' || value.length === 0) return null;
+  try {
+    const parsed = new URL(value, globalThis.location?.href);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return escapeHtml(parsed.href);
+  } catch {
+    return null;
+  }
+}
+
 // Update the UI with credibility data
 function updateTestCredibilityUI(data) {
   const contentDiv = document.getElementById('test-content');
@@ -75,7 +101,7 @@ function updateTestCredibilityUI(data) {
       <div class="text-center py-8">
         <div class="text-6xl mb-4">🔗</div>
         <div class="text-xl font-semibold mb-2">No Ethos Score Yet</div>
-        <div class="text-gray-600 mb-6">FID ${data.fid} doesn't have an Ethos profile yet.</div>
+        <div class="text-gray-600 mb-6">FID ${escapeHtml(data.fid)} doesn't have an Ethos profile yet.</div>
         
         <div class="flex gap-3 justify-center mb-4" style="display: flex; gap: 12px; justify-content: center; margin-bottom: 16px;">
           <a href="https://app.ethos.network/profile/settings" target="_blank" class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors inline-block text-decoration-none" style="background-color: #3b82f6; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; display: inline-block; font-weight: 600;">Connect Farcaster</a>
@@ -90,40 +116,41 @@ function updateTestCredibilityUI(data) {
   const totalReviews = user.stats.review.received.positive + user.stats.review.received.neutral + user.stats.review.received.negative;
   const totalVouchesReceived = user.stats.vouch.received.count;
   const totalVouchesGiven = user.stats.vouch.given.count;
-  
+  const avatarUrl = safeImageUrl(user.avatarUrl);
+
   contentDiv.innerHTML = `
     <div class="space-y-6">
       <div class="text-center">
         <h2 class="text-xl font-bold mb-2">Ethos Profile</h2>
-        <div class="text-gray-600">FID ${data.fid}</div>
+        <div class="text-gray-600">FID ${escapeHtml(data.fid)}</div>
       </div>
-      
+
       <!-- Profile Header -->
       <div class="flex items-center justify-center mb-6">
         <div class="text-center">
-          ${user.avatarUrl ? `<img src="${user.avatarUrl}" alt="Profile" class="w-16 h-16 rounded-full mx-auto mb-3 object-cover">` : '<div class="w-16 h-16 rounded-full bg-gray-300 mx-auto mb-3 flex items-center justify-center text-gray-600 text-xl font-bold">👤</div>'}
-          <h3 class="text-lg font-semibold text-gray-900">${user.displayName || 'Anonymous'}</h3>
-          <p class="text-sm text-gray-600">@${user.username || 'unknown'}</p>
+          ${avatarUrl ? `<img src="${avatarUrl}" alt="Profile" class="w-16 h-16 rounded-full mx-auto mb-3 object-cover">` : '<div class="w-16 h-16 rounded-full bg-gray-300 mx-auto mb-3 flex items-center justify-center text-gray-600 text-xl font-bold">👤</div>'}
+          <h3 class="text-lg font-semibold text-gray-900">${escapeHtml(user.displayName || 'Anonymous')}</h3>
+          <p class="text-sm text-gray-600">@${escapeHtml(user.username || 'unknown')}</p>
           <span class="inline-block px-2 py-1 text-xs font-semibold rounded-full ${styling.bg} ${styling.color} capitalize mt-2">
-            ${user.status.toLowerCase()}
+            ${escapeHtml((user.status || 'unknown').toLowerCase())}
           </span>
         </div>
       </div>
-      
+
       ${user.description ? `
       <div class="mb-6">
         <p class="text-gray-700 text-sm bg-gray-50 p-3 rounded-lg italic text-center">
-          "${user.description}"
+          "${escapeHtml(user.description)}"
         </p>
       </div>
       ` : ''}
-      
+
       <!-- Score Display -->
       <div class="text-center py-6 bg-gray-50 rounded-lg">
-        <div class="text-5xl font-bold ${styling.color} mb-2">${data.score}</div>
+        <div class="text-5xl font-bold ${styling.color} mb-2">${escapeHtml(data.score)}</div>
         <div class="text-lg text-gray-600 mb-1">Ethos Score</div>
         <div class="text-sm text-gray-500">
-          Level: <span class="font-semibold capitalize ${styling.color}">${data.level}</span>
+          Level: <span class="font-semibold capitalize ${styling.color}">${escapeHtml(data.level)}</span>
         </div>
       </div>
       
